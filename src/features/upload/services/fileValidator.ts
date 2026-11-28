@@ -175,8 +175,9 @@ export async function validateCourseFileContent(file: File): Promise<ValidationR
     }
 
     // Check for essential elements
-    if (!content.includes('<RaceCourseData>')) {
-      errors.push('No RaceCourseData found in XML')
+    // IOF XML 3.0 uses RaceCourseData; IOF XML 2.0 has Course elements directly
+    if (!content.includes('<RaceCourseData') && !content.includes('<Course>')) {
+      errors.push('No course data found in XML')
     }
   } catch (error) {
     errors.push('Failed to read XML file content')

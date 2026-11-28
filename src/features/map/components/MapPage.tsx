@@ -103,6 +103,7 @@ export function MapPage() {
         const bounds = loadedEvent.map.bounds
         const isGeographic =
           georef.type === 'kmz' ||
+          !!georef.corners ||
           (Math.abs(georef.topLeftY) <= 90 &&
             Math.abs(georef.topLeftX) <= 180 &&
             Math.abs(bounds.north) <= 90 &&
