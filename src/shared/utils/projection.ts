@@ -51,3 +51,30 @@ export function isGeographicCoordinates(
     Math.abs(west) <= 180
   )
 }
+
+/**
+ * British National Grid (OSGB36 / EPSG:27700), used by most UK orienteering maps.
+ */
+export const BRITISH_NATIONAL_GRID = 'EPSG:27700'
+
+proj4.defs(
+  BRITISH_NATIONAL_GRID,
+  '+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 ' +
+    '+ellps=airy +towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489 +units=m +no_defs'
+)
+
+/**
+ * Heuristic check for British National Grid easting/northing (metres).
+ * The grid covers roughly 0-700km east and 0-1300km north.
+ */
+export function isBritishNationalGrid(x: number, y: number): boolean {
+  return x >= 0 && x <= 700000 && y >= 0 && y <= 1300000
+}
+
+/**
+ * Convert a British National Grid easting/northing to WGS84 lat/lng.
+ */
+export function bngToLatLng(x: number, y: number): Position {
+  const [lng, lat] = proj4(BRITISH_NATIONAL_GRID, 'EPSG:4326', [x, y])
+  return { lat, lng }
+}

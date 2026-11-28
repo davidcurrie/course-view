@@ -121,8 +121,8 @@ export async function packageEventForSharing(eventId: string): Promise<Shareable
   if (event.map.georef.type === 'worldfile') {
     const jgwContent = [
       event.map.georef.pixelSizeX,
-      event.map.georef.rotationX,
       event.map.georef.rotationY,
+      event.map.georef.rotationX,
       event.map.georef.pixelSizeY,
       event.map.georef.topLeftX,
       event.map.georef.topLeftY

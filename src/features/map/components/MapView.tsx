@@ -3,6 +3,7 @@ import Box from '@mui/material/Box'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { LatLngBounds, GeoReference } from '../../../shared/types'
+import { rotatedImageOverlay } from '../services/rotatedImageOverlay'
 
 interface MapViewProps {
   imageUrl: string
@@ -24,8 +25,9 @@ export function MapView({ imageUrl, bounds, georef, onMapReady }: MapViewProps) 
     // World files might use geographic or projected coordinates
     let crs: L.CRS
 
-    if (georef.type === 'kmz') {
-      // KMZ always uses geographic coordinates
+    if (georef.type === 'kmz' || georef.corners) {
+      // KMZ always uses geographic coordinates; world files with known
+      // corners have been converted to geographic coordinates
       crs = L.CRS.EPSG3857
     } else {
       // For world files, check if coordinates look like lat/lng
@@ -83,10 +85,10 @@ export function MapView({ imageUrl, bounds, georef, onMapReady }: MapViewProps) 
     )
 
     // Add image overlay
-    const overlay = L.imageOverlay(imageUrl, leafletBounds, {
-      opacity: 1,
-      interactive: false,
-    })
+    const overlayOptions = { opacity: 1, interactive: false }
+    const overlay = georef.corners
+      ? rotatedImageOverlay(imageUrl, georef.corners, overlayOptions)
+      : L.imageOverlay(imageUrl, leafletBounds, overlayOptions)
     overlay.addTo(map)
     imageOverlay.current = overlay
 

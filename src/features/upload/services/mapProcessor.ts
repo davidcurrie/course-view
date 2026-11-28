@@ -1,4 +1,5 @@
-import { GeoReference, LatLngBounds } from '../../../shared/types'
+import { GeoReference, ImageCorners, LatLngBounds, Position } from '../../../shared/types'
+import { bngToLatLng, isBritishNationalGrid } from '../../../shared/utils/projection'
 
 export interface ParsedMapData {
   imageBlob: Blob
@@ -43,7 +44,8 @@ export async function parseWorldFile(worldFileContent: string): Promise<GeoRefer
 }
 
 /**
- * Calculate geographic bounds from world file parameters and image dimensions
+ * Calculate bounds from world file parameters and image dimensions, ignoring rotation.
+ * Used for projected coordinates we cannot convert to lat/lng.
  */
 function calculateBounds(
   georef: GeoReference,
@@ -63,6 +65,78 @@ function calculateBounds(
     south: Math.min(north, south),
     east: Math.max(east, west),
     west: Math.min(east, west),
+  }
+}
+
+/**
+ * Work out how to convert world file coordinates to WGS84, if we can.
+ */
+function getWorldFileToLatLng(georef: GeoReference): ((x: number, y: number) => Position) | null {
+  const { topLeftX: x, topLeftY: y } = georef
+  if (Math.abs(x) <= 180 && Math.abs(y) <= 90) {
+    return (lng, lat) => ({ lat, lng })
+  }
+  if (isBritishNationalGrid(x, y)) {
+    return bngToLatLng
+  }
+  return null
+}
+
+/**
+ * Compute the WGS84 positions of the outer image corners using the full
+ * world file affine transform (including rotation terms).
+ */
+export function calculateImageCorners(
+  georef: GeoReference,
+  imageWidth: number,
+  imageHeight: number
+): ImageCorners | null {
+  const toLatLng = getWorldFileToLatLng(georef)
+  if (!toLatLng) return null
+
+  // World file lines: A (pixelSizeX), D (rotationY), B (rotationX), E (pixelSizeY), C, F
+  // x = A*col + B*row + C, y = D*col + E*row + F, where (C, F) is the centre of the
+  // top-left pixel, so outer edges are half a pixel further out.
+  const { pixelSizeX: a, rotationY: d, rotationX: b, pixelSizeY: e, topLeftX: c, topLeftY: f } =
+    georef
+  const at = (col: number, row: number) =>
+    toLatLng(a * col + b * row + c, d * col + e * row + f)
+
+  return {
+    topLeft: at(-0.5, -0.5),
+    topRight: at(imageWidth - 0.5, -0.5),
+    bottomLeft: at(-0.5, imageHeight - 0.5),
+  }
+}
+
+/**
+ * Build the stored georeference and bounds for a world-file map.
+ */
+export function buildWorldFileGeometry(
+  georef: GeoReference,
+  imageWidth: number,
+  imageHeight: number
+): { georef: GeoReference; bounds: LatLngBounds } {
+  const corners = calculateImageCorners(georef, imageWidth, imageHeight)
+  if (!corners) {
+    return { georef, bounds: calculateBounds(georef, imageWidth, imageHeight) }
+  }
+
+  const { topLeft, topRight, bottomLeft } = corners
+  const bottomRight: Position = {
+    lat: topRight.lat + bottomLeft.lat - topLeft.lat,
+    lng: topRight.lng + bottomLeft.lng - topLeft.lng,
+  }
+  const all = [topLeft, topRight, bottomLeft, bottomRight]
+
+  return {
+    georef: { ...georef, corners },
+    bounds: {
+      north: Math.max(...all.map(p => p.lat)),
+      south: Math.min(...all.map(p => p.lat)),
+      east: Math.max(...all.map(p => p.lng)),
+      west: Math.min(...all.map(p => p.lng)),
+    },
   }
 }
 
@@ -102,12 +176,10 @@ export async function processJpegWorldFile(
   // Get image dimensions
   const { width, height } = await getImageDimensions(imageFile)
 
-  // Calculate bounds
-  const bounds = calculateBounds(georef, width, height)
+  const geometry = buildWorldFileGeometry(georef, width, height)
 
   return {
     imageBlob: imageFile,
-    georef,
-    bounds,
+    ...geometry,
   }
 }

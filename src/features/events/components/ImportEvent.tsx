@@ -15,7 +15,11 @@ import Stack from '@mui/material/Stack'
 import IconButton from '@mui/material/IconButton'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { db } from '../../../db/schema'
-import { processJpegWorldFile, type ParsedMapData } from '../../upload/services/mapProcessor'
+import {
+  buildWorldFileGeometry,
+  processJpegWorldFile,
+  type ParsedMapData,
+} from '../../upload/services/mapProcessor'
 import { parseCourseData } from '../../upload/services/courseParser'
 import type { Event, Course } from '../../../shared/types'
 import { Button } from '../../../shared/components/Button'
@@ -261,28 +265,21 @@ export function ImportEvent() {
 
         // Calculate bounds from georef and image dimensions
         const georef = manifestData.georeferencing
-        const west = georef.topLeftX
-        const north = georef.topLeftY
-        const east = west + (dimensions.width * georef.pixelSizeX)
-        const south = north + (dimensions.height * georef.pixelSizeY)
-
         mapData = {
           imageBlob,
-          bounds: {
-            north: Math.max(north, south), // pixelSizeY is negative, so south < north
-            south: Math.min(north, south),
-            east: Math.max(west, east),
-            west: Math.min(west, east)
-          },
-          georef: {
-            type: georef.type,
-            pixelSizeX: georef.pixelSizeX,
-            pixelSizeY: georef.pixelSizeY,
-            rotationX: georef.rotationX,
-            rotationY: georef.rotationY,
-            topLeftX: georef.topLeftX,
-            topLeftY: georef.topLeftY
-          }
+          ...buildWorldFileGeometry(
+            {
+              type: georef.type,
+              pixelSizeX: georef.pixelSizeX,
+              pixelSizeY: georef.pixelSizeY,
+              rotationX: georef.rotationX,
+              rotationY: georef.rotationY,
+              topLeftX: georef.topLeftX,
+              topLeftY: georef.topLeftY,
+            },
+            dimensions.width,
+            dimensions.height
+          ),
         }
       }
 
