@@ -1,8 +1,8 @@
 import L from 'leaflet'
 import { ControlDescription, Course, Position } from '../../../shared/types'
 import { describeColumns, describeRow } from '../../../shared/utils/controlDescriptions'
-import { calculateDistance as distanceMetres } from '../../../shared/utils/coordinate'
-import { courseLegs } from '../../../shared/utils/courseLegs'
+import { symbolStripHtml } from '../../../shared/utils/controlDescriptionSymbols'
+import { courseLegs, finishLegLength } from '../../../shared/utils/courseLegs'
 
 type CoordinateTransform = (pos: Position) => [number, number]
 
@@ -65,9 +65,8 @@ function descriptionHtml(text: string | undefined): string {
  */
 export function describeFinish(course: Course): string {
   if (!course.finishDescription) return ''
-  const last = course.controls.length > 0 ? course.controls[course.controls.length - 1].position : course.start
   return (
-    describeRow(course.finishDescription.row, distanceMetres(last, course.finish)) ||
+    describeRow(course.finishDescription.row, finishLegLength(course)) ||
     describeColumns(course.finishDescription)
   )
 }
@@ -102,6 +101,8 @@ export interface UniqueStart {
   position: Position
   courseNames: string[]
   descriptionText?: string
+  /** The structured description, for drawing symbols */
+  description?: ControlDescription
 }
 
 /**
@@ -117,7 +118,8 @@ export function extractUniqueStarts(courses: Course[]): UniqueStart[] {
       startMap.set(key, {
         position: course.start,
         courseNames: [],
-        descriptionText: describeStart(course) || undefined
+        descriptionText: describeStart(course) || undefined,
+        description: course.startDescription,
       })
     }
 
@@ -143,7 +145,8 @@ export function extractUniqueFinishes(courses: Course[]): UniqueStart[] {
       finishMap.set(key, {
         position: course.finish,
         courseNames: [],
-        descriptionText: describeFinish(course) || undefined
+        descriptionText: describeFinish(course) || undefined,
+        description: course.finishDescription,
       })
     }
 
@@ -364,6 +367,7 @@ export function createControlMarker(
   const popupContent = `
     <div style="font-family: Arial, sans-serif; min-width: 180px;">
       <div style="font-weight: bold; margin-bottom: 8px;">Control ${escapeHtml(uniqueControl.code)}</div>
+      ${symbolStripHtml(uniqueControl.description)}
       ${descriptionHtml(describeColumns(uniqueControl.description))}
       <div style="font-size: 11px; color: #666; margin-bottom: 6px;">Courses:</div>
       ${coursesList}
@@ -857,6 +861,7 @@ export function createNumberedControlsLayer(
     const popupContent = `
       <div style="font-family: Arial, sans-serif; min-width: 180px;">
         <div style="font-weight: bold; margin-bottom: 8px;">${control.number}. Control ${escapeHtml(control.code)}</div>
+        ${symbolStripHtml(control.controlDescription)}
         ${descriptionHtml(describeColumns(control.controlDescription))}
         <div style="font-size: 11px; color: #666; margin-bottom: 6px;">Courses:</div>
         ${coursesList}

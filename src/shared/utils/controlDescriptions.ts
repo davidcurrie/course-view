@@ -1,4 +1,4 @@
-import { ControlDescription, DescriptionCell } from '../types'
+import { ControlDescription, DescriptionCell, DescriptionColumn } from '../types'
 
 /**
  * English text for IOF control description symbols.
@@ -341,4 +341,32 @@ export function describeRow(cell: DescriptionCell | undefined, lengthMetres?: nu
 /** Whether a description has anything to show. */
 export function hasDescription(description: ControlDescription | undefined): boolean {
   return !!description?.row || !!(description?.columns && Object.keys(description.columns).length)
+}
+
+/** The name of what a single cell (column C–H) shows, e.g. "small erosion gully" or "south-east end". */
+export function cellLabel(column: DescriptionColumn, cell: DescriptionCell | undefined): string {
+  if (!cell) return ''
+  switch (column) {
+    case 'C':
+      return whichText(cell) ?? ''
+    case 'D':
+      return featureText(cell) ?? ''
+    case 'E':
+      if (isFeature(cell)) return featureText(cell) ?? ''
+      return cell.ref
+        ? APPEARANCES[splitRef(cell.ref).symbol] ?? cell.text ?? unknown(cell.ref)
+        : cell.text ?? ''
+    case 'F': {
+      const symbol = cell.ref ? splitRef(cell.ref).symbol : undefined
+      if (symbol && CROSSING_REFS.has(symbol)) return 'crossing'
+      if (symbol && JUNCTION_REFS.has(symbol)) return 'junction'
+      return dimensionText(cell) ?? (cell.ref ? locationText(cell) ?? unknown(cell.ref) : '')
+    }
+    case 'G':
+      return locationText(cell) ?? ''
+    case 'H':
+      return cell.ref
+        ? OTHER_INFO[splitRef(cell.ref).symbol] ?? cell.text ?? unknown(cell.ref)
+        : cell.text ?? ''
+  }
 }
