@@ -41,16 +41,15 @@ export function SettingsPanel() {
 
   return (
     <>
-      {/* Settings Button */}
-      <Button
-        variant="primary"
+      {/* Settings Button (in the map page header) */}
+      <IconButton
+        color="inherit"
         onClick={() => setIsOpen(!isOpen)}
-        startIcon={<SettingsIcon />}
         aria-label="Open settings"
-        sx={{ height: 44 }}
+        title="Settings"
       >
-        Settings
-      </Button>
+        <SettingsIcon />
+      </IconButton>
 
       {/* Settings Drawer */}
       <Drawer

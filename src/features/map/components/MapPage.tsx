@@ -17,6 +17,7 @@ import { Event, Course } from '../../../shared/types'
 import { db } from '../../../db/schema'
 import { MapView } from './MapView'
 import { ZoomControls } from './ZoomControls'
+import { mapButtonSx } from './mapButtonStyles'
 import { SettingsPanel } from './SettingsPanel'
 import { Loading } from '../../../shared/components/Loading'
 import { Button } from '../../../shared/components/Button'
@@ -197,7 +198,19 @@ export function MapPage() {
           >
             {event.name}
           </Typography>
-          <Box sx={{ width: 48 }} /> {/* Spacer for centering */}
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {showDescriptionsButton && (
+              <IconButton
+                color="inherit"
+                onClick={() => setDescriptionsOpen(true)}
+                aria-label="Show control descriptions"
+                title="Descriptions"
+              >
+                <ListAltIcon />
+              </IconButton>
+            )}
+            <SettingsPanel />
+          </Box>
         </Toolbar>
         {/* Course Tabs */}
         <Tabs
@@ -251,40 +264,9 @@ export function MapPage() {
             zIndex: 1000,
           }}
         >
-          {/* Left side controls */}
-          <Box sx={{ position: 'absolute', left: 16, top: 16, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <SettingsPanel />
-            <Button
-              variant="primary"
-              onClick={toggleTracking}
-              startIcon={isTracking ? <MyLocationIcon /> : <LocationDisabledIcon />}
-              aria-label="Toggle GPS tracking"
-              sx={{
-                height: 44,
-                bgcolor: isTracking ? 'primary.main' : 'grey.400',
-                '&:hover': {
-                  bgcolor: isTracking ? 'primary.dark' : 'grey.500',
-                },
-              }}
-            >
-              GPS
-            </Button>
-            {showDescriptionsButton && (
-              <Button
-                variant="primary"
-                onClick={() => setDescriptionsOpen(true)}
-                startIcon={<ListAltIcon />}
-                aria-label="Show control descriptions"
-                sx={{ height: 44 }}
-              >
-                Descriptions
-              </Button>
-            )}
-          </Box>
-
           {/* GPS Error Alert */}
           {gpsError && (
-            <Box sx={{ position: 'absolute', left: 16, top: showDescriptionsButton ? 160 : 108, pointerEvents: 'auto', maxWidth: 300 }}>
+            <Box sx={{ position: 'absolute', left: 16, top: 16, right: 76, pointerEvents: 'auto', maxWidth: 300 }}>
               <Alert severity="error" onClose={() => {}}>
                 {gpsError.message}
               </Alert>
@@ -292,8 +274,25 @@ export function MapPage() {
           )}
 
           {/* Right side controls */}
-          <Box sx={{ position: 'absolute', right: 16, top: 16, pointerEvents: 'auto' }}>
+          <Box sx={{ position: 'absolute', right: 16, top: 16, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: 1 }}>
             <ZoomControls map={map} />
+            <IconButton
+              onClick={toggleTracking}
+              aria-label="Toggle GPS tracking"
+              aria-pressed={isTracking}
+              title={isTracking ? 'GPS on' : 'GPS off'}
+              sx={[
+                mapButtonSx,
+                isTracking && {
+                  bgcolor: 'primary.main',
+                  color: 'primary.contrastText',
+                  '&:hover': { bgcolor: 'primary.dark' },
+                  '&:active': { bgcolor: 'primary.dark' },
+                },
+              ].flat()}
+            >
+              {isTracking ? <MyLocationIcon /> : <LocationDisabledIcon />}
+            </IconButton>
           </Box>
         </Box>
         <ControlsLayer map={map} courses={coursesForControls} useProjectedCoords={useProjectedCoords} allCourses={courses} />
