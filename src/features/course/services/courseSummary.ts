@@ -1,7 +1,6 @@
 import { Course } from '../../../shared/types'
-import { calculateDistance } from '../../../shared/utils/coordinate'
 import { hasDescription } from '../../../shared/utils/controlDescriptions'
-import { courseLegs, legPath } from '../../../shared/utils/courseLegs'
+import { courseLegs, legLength } from '../../../shared/utils/courseLegs'
 import { UniqueControl, extractUniqueControls } from './courseRenderer'
 
 /** Whether a course has any control descriptions to show */
@@ -15,12 +14,7 @@ export function courseHasDescriptions(course: Course): boolean {
 
 /** Course length in metres along the legs (start → controls → finish), including any bends */
 export function courseLength(course: Course): number {
-  let total = 0
-  courseLegs(course).forEach(leg => {
-    const path = legPath(leg)
-    for (let i = 1; i < path.length; i++) total += calculateDistance(path[i - 1], path[i])
-  })
-  return total
+  return courseLegs(course).reduce((total, leg) => total + legLength(leg), 0)
 }
 
 /** Compare control codes numerically where possible ("44" before "213"), otherwise as text */
