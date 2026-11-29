@@ -8,7 +8,7 @@
  */
 
 import { db } from '../../../db/schema'
-import type { Event, Position } from '../../../shared/types'
+import type { ControlDescription, Course, Event, Position } from '../../../shared/types'
 import JSZip from 'jszip'
 
 interface ShareableEventPackage {
@@ -18,7 +18,20 @@ interface ShareableEventPackage {
   courseFile: File
 }
 
-interface EventManifest {
+/**
+ * Course details that IOF XML cannot carry (control descriptions, climb, map issue point).
+ * Aligned with the manifest's `courses` array; `controls` is aligned with each course's controls.
+ */
+export interface SharedCourseDetails {
+  name: string
+  climb?: number
+  startDescription?: ControlDescription
+  finishDescription?: ControlDescription
+  mapIssue?: Course['mapIssue']
+  controls: (ControlDescription | null)[]
+}
+
+export interface EventManifest {
   version: string
   appName: string
   appVersion: string
@@ -39,6 +52,62 @@ interface EventManifest {
     topLeftX: number
     topLeftY: number
   }
+  /** Present only when at least one course has descriptions (added in manifest 1.1) */
+  courseDetails?: SharedCourseDetails[]
+}
+
+function hasCourseDetails(course: Course): boolean {
+  return (
+    course.climb !== undefined ||
+    !!course.startDescription ||
+    !!course.finishDescription ||
+    !!course.mapIssue ||
+    course.controls.some(c => !!c.controlDescription)
+  )
+}
+
+/**
+ * Collect the course details that the generated IOF XML cannot carry.
+ * Returns undefined when there are none, so older-style exports are unchanged.
+ */
+export function buildSharedCourseDetails(courses: Course[]): SharedCourseDetails[] | undefined {
+  if (!courses.some(hasCourseDetails)) return undefined
+  return courses.map(course => ({
+    name: course.name,
+    ...(course.climb !== undefined ? { climb: course.climb } : {}),
+    ...(course.startDescription ? { startDescription: course.startDescription } : {}),
+    ...(course.finishDescription ? { finishDescription: course.finishDescription } : {}),
+    ...(course.mapIssue ? { mapIssue: course.mapIssue } : {}),
+    controls: course.controls.map(c => c.controlDescription ?? null),
+  }))
+}
+
+/**
+ * Merge shared course details back into courses parsed from an exported IOF XML file.
+ * Courses are matched by position and name; anything that does not line up is left as is.
+ */
+export function applySharedCourseDetails(
+  courses: Course[],
+  details: SharedCourseDetails[] | undefined
+): Course[] {
+  if (!details || !Array.isArray(details)) return courses
+  return courses.map((course, index) => {
+    const detail = details[index]
+    if (!detail || detail.name !== course.name) return course
+    const sameControls = Array.isArray(detail.controls) && detail.controls.length === course.controls.length
+    return {
+      ...course,
+      ...(detail.climb !== undefined ? { climb: detail.climb } : {}),
+      ...(detail.startDescription ? { startDescription: detail.startDescription } : {}),
+      ...(detail.finishDescription ? { finishDescription: detail.finishDescription } : {}),
+      ...(detail.mapIssue ? { mapIssue: detail.mapIssue } : {}),
+      controls: sameControls
+        ? course.controls.map((control, i) =>
+            detail.controls[i] ? { ...control, controlDescription: detail.controls[i]! } : control
+          )
+        : course.controls,
+    }
+  })
 }
 
 /**
@@ -76,8 +145,9 @@ export async function packageEventForSharing(eventId: string): Promise<Shareable
   const baseFilename = sanitizeFilename(event.name)
 
   // 1. Create manifest file
+  const courseDetails = buildSharedCourseDetails(event.courses)
   const manifest: EventManifest = {
-    version: '1.0',
+    version: courseDetails ? '1.1' : '1.0',
     appName: 'Course View',
     appVersion: '1.0.0',
     eventName: event.name,
@@ -96,7 +166,8 @@ export async function packageEventForSharing(eventId: string): Promise<Shareable
       rotationY: event.map.georef.rotationY,
       topLeftX: event.map.georef.topLeftX,
       topLeftY: event.map.georef.topLeftY
-    }
+    },
+    ...(courseDetails ? { courseDetails } : {})
   }
 
   const manifestBlob = new Blob(

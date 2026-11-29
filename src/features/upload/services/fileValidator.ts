@@ -217,3 +217,48 @@ export async function validateMapUpload(
     errors,
   }
 }
+
+/**
+ * Validate Purple Pen event file (.ppen)
+ */
+export function validatePurplePenFile(file: File): ValidationResult {
+  const errors: string[] = []
+
+  const extError = validateFileExtension(file, ['ppen'])
+  if (extError) errors.push(extError)
+
+  const sizeError = validateFileSize(file, MAX_COURSE_SIZE_MB)
+  if (sizeError) errors.push(sizeError)
+
+  if (file.size === 0) {
+    errors.push('Purple Pen file is empty')
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+  }
+}
+
+/**
+ * Validate Purple Pen file content
+ */
+export async function validatePurplePenFileContent(file: File): Promise<ValidationResult> {
+  const errors: string[] = []
+
+  try {
+    const content = await file.text()
+    if (!content.includes('<course-scribe-event')) {
+      errors.push('File does not appear to be a Purple Pen event file')
+    } else if (!content.includes('</course-scribe-event>')) {
+      errors.push('Purple Pen file is incomplete or malformed')
+    }
+  } catch (error) {
+    errors.push('Failed to read Purple Pen file content')
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+  }
+}

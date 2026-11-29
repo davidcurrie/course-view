@@ -6,18 +6,26 @@ import AlertTitle from '@mui/material/AlertTitle'
 import List from '@mui/material/List'
 import ListItem from '@mui/material/ListItem'
 import ListItemText from '@mui/material/ListItemText'
+import MuiButton from '@mui/material/Button'
 import { FileUploader } from './FileUploader'
 
 interface CourseUploadProps {
   onCourseSelect: (file: File) => void
+  onPurplePenSelect?: (file: File | null) => void
 }
 
-export function CourseUpload({ onCourseSelect }: CourseUploadProps) {
+export function CourseUpload({ onCourseSelect, onPurplePenSelect }: CourseUploadProps) {
   const [courseFile, setCourseFile] = useState<File | null>(null)
+  const [purplePenFile, setPurplePenFile] = useState<File | null>(null)
 
   const handleFileSelect = (file: File) => {
     setCourseFile(file)
     onCourseSelect(file)
+  }
+
+  const handlePurplePenSelect = (file: File | null) => {
+    setPurplePenFile(file)
+    onPurplePenSelect?.(file)
   }
 
   return (
@@ -27,7 +35,7 @@ export function CourseUpload({ onCourseSelect }: CourseUploadProps) {
           Course Data
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Upload course data in IOF XML v3 format (exported from Condes or Purple Pen)
+          Upload course data in IOF XML format (exported from Condes or Purple Pen)
         </Typography>
       </Box>
 
@@ -35,10 +43,28 @@ export function CourseUpload({ onCourseSelect }: CourseUploadProps) {
         accept=".xml"
         onFileSelect={handleFileSelect}
         label="IOF XML File"
-        description="Course data in IOF XML v3 standard format"
+        description="Course data in IOF XML v3 (or v2 with British National Grid) format"
         maxSize={5}
         currentFile={courseFile}
       />
+
+      {onPurplePenSelect && (
+        <>
+          <FileUploader
+            accept=".ppen"
+            onFileSelect={handlePurplePenSelect}
+            label="Purple Pen File (optional)"
+            description="Adds control descriptions. When present, courses and control codes come from the .ppen file and the IOF XML is only used to position them on the map."
+            maxSize={5}
+            currentFile={purplePenFile}
+          />
+          {purplePenFile && (
+            <MuiButton size="small" onClick={() => handlePurplePenSelect(null)} sx={{ mt: 1 }}>
+              Remove Purple Pen file
+            </MuiButton>
+          )}
+        </>
+      )}
 
       <Alert severity="info" sx={{ mt: 2 }}>
         <AlertTitle>Export Instructions</AlertTitle>

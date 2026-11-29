@@ -12,6 +12,8 @@ import Divider from '@mui/material/Divider'
 import Stack from '@mui/material/Stack'
 import IconButton from '@mui/material/IconButton'
 import CircularProgress from '@mui/material/CircularProgress'
+import Alert from '@mui/material/Alert'
+import AlertTitle from '@mui/material/AlertTitle'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { MapUpload } from './MapUpload'
 import { CourseUpload } from './CourseUpload'
@@ -20,11 +22,14 @@ import { Button } from '../../../shared/components/Button'
 import { processJpegWorldFile } from '../services/mapProcessor'
 import { processKmzFile } from '../services/kmzProcessor'
 import { parseCourseData } from '../services/courseParser'
+import { importPurplePen } from '../services/purplePenParser'
 import {
   validateMapUpload,
   validateKmzFile,
   validateCourseFile,
   validateCourseFileContent,
+  validatePurplePenFile,
+  validatePurplePenFileContent,
 } from '../services/fileValidator'
 import { createEvent } from '../../events/services/eventStorage'
 
@@ -35,17 +40,28 @@ export function UploadPage() {
   const [eventDate, setEventDate] = useState('')
   const [mapFiles, setMapFiles] = useState<{ image: File; world?: File } | null>(null)
   const [courseFile, setCourseFile] = useState<File | null>(null)
+  const [purplePenFile, setPurplePenFile] = useState<File | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
+  // Warnings the user has been shown; submitting again with them showing creates the event anyway
+  const [warnings, setWarnings] = useState<string[]>([])
 
   const handleMapSelect = (imageFile: File, worldFile?: File) => {
     setMapFiles({ image: imageFile, world: worldFile })
     setErrors([])
+    setWarnings([])
   }
 
   const handleCourseSelect = (file: File) => {
     setCourseFile(file)
     setErrors([])
+    setWarnings([])
+  }
+
+  const handlePurplePenSelect = (file: File | null) => {
+    setPurplePenFile(file)
+    setErrors([])
+    setWarnings([])
   }
 
   const handleSubmit = async () => {
@@ -115,7 +131,29 @@ export function UploadPage() {
       }
 
       const courseText = await courseFile!.text()
-      const courses = await parseCourseData(courseText)
+      let courses
+      if (purplePenFile) {
+        const ppenErrors = [
+          ...validatePurplePenFile(purplePenFile).errors,
+          ...(await validatePurplePenFileContent(purplePenFile)).errors,
+        ]
+        if (ppenErrors.length > 0) {
+          setErrors(ppenErrors)
+          setIsProcessing(false)
+          return
+        }
+        const result = importPurplePen(await purplePenFile.text(), courseText)
+        console.log('Georeferenced Purple Pen file:', result.georeference.frame, result.georeference.stats)
+        if (result.warnings.length > 0 && warnings.length === 0) {
+          // Show the warnings and let the user decide whether to continue
+          setWarnings(result.warnings)
+          setIsProcessing(false)
+          return
+        }
+        courses = result.courses
+      } else {
+        courses = await parseCourseData(courseText)
+      }
 
       // Create and save event
       const event = await createEvent(eventName, eventDate, mapData, courses, false)
@@ -198,13 +236,27 @@ export function UploadPage() {
               <Divider />
 
               {/* Course Upload */}
-              <CourseUpload onCourseSelect={handleCourseSelect} />
+              <CourseUpload
+                onCourseSelect={handleCourseSelect}
+                onPurplePenSelect={handlePurplePenSelect}
+              />
 
               {/* Validation Errors */}
               {errors.length > 0 && (
                 <Box sx={{ pt: 2 }}>
                   <ValidationErrors errors={errors} />
                 </Box>
+              )}
+
+              {warnings.length > 0 && (
+                <Alert severity="warning">
+                  <AlertTitle>Please check before continuing</AlertTitle>
+                  {warnings.map((warning, index) => (
+                    <Typography key={index} variant="body2" sx={{ mb: 0.5 }}>
+                      {warning}
+                    </Typography>
+                  ))}
+                </Alert>
               )}
 
               {/* Submit Buttons */}
@@ -218,7 +270,11 @@ export function UploadPage() {
                   sx={{ flex: 1 }}
                   startIcon={isProcessing ? <CircularProgress size={16} color="inherit" /> : undefined}
                 >
-                  {isProcessing ? 'Processing...' : 'Create Event'}
+                  {isProcessing
+                    ? 'Processing...'
+                    : warnings.length > 0
+                      ? 'Create Event Anyway'
+                      : 'Create Event'}
                 </Button>
               </Stack>
             </Stack>

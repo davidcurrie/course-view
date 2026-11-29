@@ -24,6 +24,7 @@ import { parseCourseData } from '../../upload/services/courseParser'
 import type { Event, Course } from '../../../shared/types'
 import { Button } from '../../../shared/components/Button'
 import JSZip from 'jszip'
+import { applySharedCourseDetails, type SharedCourseDetails } from '../services/eventSharer'
 
 interface EventManifest {
   version: string
@@ -46,6 +47,7 @@ interface EventManifest {
     topLeftX: number
     topLeftY: number
   }
+  courseDetails?: SharedCourseDetails[]
 }
 
 /**
@@ -285,7 +287,11 @@ export function ImportEvent() {
 
     // 2. Parse course file
     const courseText = await courseFile.text()
-    const courses: Course[] = await parseCourseData(courseText)
+    // Control descriptions travel in the manifest, as IOF XML cannot carry them
+    const courses: Course[] = applySharedCourseDetails(
+      await parseCourseData(courseText),
+      manifestData.courseDetails
+    )
 
     if (courses.length === 0) {
       throw new Error('No courses found in course file')

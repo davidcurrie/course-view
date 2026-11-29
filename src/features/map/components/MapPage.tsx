@@ -11,6 +11,7 @@ import Alert from '@mui/material/Alert'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import MyLocationIcon from '@mui/icons-material/MyLocation'
 import LocationDisabledIcon from '@mui/icons-material/LocationDisabled'
+import ListAltIcon from '@mui/icons-material/ListAlt'
 import L from 'leaflet'
 import { Event, Course } from '../../../shared/types'
 import { db } from '../../../db/schema'
@@ -21,6 +22,7 @@ import { Loading } from '../../../shared/components/Loading'
 import { Button } from '../../../shared/components/Button'
 import { CourseLayer } from '../../course/components/CourseLayer'
 import { ControlsLayer } from '../../course/components/ControlsLayer'
+import { DescriptionSheet, courseHasDescriptions } from '../../course/components/DescriptionSheet'
 import { useGPSTracking } from '../../gps/hooks/useGPSTracking'
 import { useControlVisitTracking } from '../../gps/hooks/useControlVisitTracking'
 import { GPSMarker } from '../../gps/components/GPSMarker'
@@ -37,6 +39,7 @@ export function MapPage() {
   const [courses, setCourses] = useState<Course[]>([])
   const [useProjectedCoords, setUseProjectedCoords] = useState(false)
   const [selectedTab, setSelectedTab] = useState<string>('all') // 'all' or courseId
+  const [descriptionsOpen, setDescriptionsOpen] = useState(false)
 
   // GPS tracking
   const { isTracking, position, error: gpsError, toggleTracking } = useGPSTracking()
@@ -77,6 +80,12 @@ export function MapPage() {
       : visibleCourses.filter(c => c.visible),
     [selectedTab, courses, visibleCourses]
   )
+
+  const selectedCourse = useMemo(
+    () => courses.find(c => c.id === selectedTab) ?? null,
+    [courses, selectedTab]
+  )
+  const showDescriptionsButton = !!selectedCourse && courseHasDescriptions(selectedCourse)
 
   useEffect(() => {
     async function loadEvent() {
@@ -248,11 +257,22 @@ export function MapPage() {
             >
               GPS
             </Button>
+            {showDescriptionsButton && (
+              <Button
+                variant="primary"
+                onClick={() => setDescriptionsOpen(true)}
+                startIcon={<ListAltIcon />}
+                aria-label="Show control descriptions"
+                sx={{ height: 44 }}
+              >
+                Descriptions
+              </Button>
+            )}
           </Box>
 
           {/* GPS Error Alert */}
           {gpsError && (
-            <Box sx={{ position: 'absolute', left: 16, top: 108, pointerEvents: 'auto', maxWidth: 300 }}>
+            <Box sx={{ position: 'absolute', left: 16, top: showDescriptionsButton ? 160 : 108, pointerEvents: 'auto', maxWidth: 300 }}>
               <Alert severity="error" onClose={() => {}}>
                 {gpsError.message}
               </Alert>
@@ -268,6 +288,11 @@ export function MapPage() {
         <CourseLayer map={map} courses={coursesForStartFinish} useProjectedCoords={useProjectedCoords} showPolylines={selectedTab !== 'all'} />
         <GPSMarker map={map} position={position} />
       </Box>
+      <DescriptionSheet
+        course={selectedCourse}
+        open={descriptionsOpen}
+        onClose={() => setDescriptionsOpen(false)}
+      />
     </Box>
   )
 }

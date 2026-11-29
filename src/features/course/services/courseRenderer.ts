@@ -1,5 +1,7 @@
 import L from 'leaflet'
-import { Course, Position } from '../../../shared/types'
+import { ControlDescription, Course, Position } from '../../../shared/types'
+import { describeColumns, describeRow } from '../../../shared/utils/controlDescriptions'
+import { calculateDistance as distanceMetres } from '../../../shared/utils/coordinate'
 
 type CoordinateTransform = (pos: Position) => [number, number]
 
@@ -41,12 +43,49 @@ export function calculateFontSize(zoom: number, latitude: number = 51): number {
 }
 
 /**
+ * Escape text for inclusion in popup HTML
+ */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function descriptionHtml(text: string | undefined): string {
+  if (!text) return ''
+  return `<div class="control-description" style="font-size: 13px; margin-bottom: 8px;">${escapeHtml(text)}</div>`
+}
+
+/**
+ * Text for the finish row of a course, including the distance from the last control
+ */
+export function describeFinish(course: Course): string {
+  if (!course.finishDescription) return ''
+  const last = course.controls.length > 0 ? course.controls[course.controls.length - 1].position : course.start
+  return (
+    describeRow(course.finishDescription.row, distanceMetres(last, course.finish)) ||
+    describeColumns(course.finishDescription)
+  )
+}
+
+/**
+ * Text for the start row of a course
+ */
+export function describeStart(course: Course): string {
+  return course.startDescription ? describeColumns(course.startDescription) || describeRow(course.startDescription.row) : ''
+}
+
+/**
  * Represents a unique control with all courses that visit it
  */
 export interface UniqueControl {
   code: string
   position: Position
   controlIds: string[] // IDs of all control instances at this position
+  description?: ControlDescription
   courses: Array<{
     courseId: string
     courseName: string
@@ -61,6 +100,7 @@ export interface UniqueControl {
 export interface UniqueStart {
   position: Position
   courseNames: string[]
+  descriptionText?: string
 }
 
 /**
@@ -75,7 +115,8 @@ export function extractUniqueStarts(courses: Course[]): UniqueStart[] {
     if (!startMap.has(key)) {
       startMap.set(key, {
         position: course.start,
-        courseNames: []
+        courseNames: [],
+        descriptionText: describeStart(course) || undefined
       })
     }
 
@@ -100,7 +141,8 @@ export function extractUniqueFinishes(courses: Course[]): UniqueStart[] {
     if (!finishMap.has(key)) {
       finishMap.set(key, {
         position: course.finish,
-        courseNames: []
+        courseNames: [],
+        descriptionText: describeFinish(course) || undefined
       })
     }
 
@@ -134,6 +176,10 @@ export function extractUniqueControls(courses: Course[]): UniqueControl[] {
       }
 
       const uniqueControl = controlMap.get(key)!
+
+      if (!uniqueControl.description && control.controlDescription) {
+        uniqueControl.description = control.controlDescription
+      }
 
       // Add control ID if not already present
       if (!uniqueControl.controlIds.includes(control.id)) {
@@ -178,7 +224,8 @@ export function createStartMarker(
   firstControl: Position | null,
   courseName: string,
   transform: CoordinateTransform = pos => [pos.lat, pos.lng],
-  zoom: number = 15
+  zoom: number = 15,
+  descriptionText?: string
 ): L.LayerGroup {
   const coords = transform(position)
   const layerGroup = L.layerGroup()
@@ -232,7 +279,8 @@ export function createStartMarker(
   triangle.bindPopup(`
     <div style="font-family: Arial, sans-serif; min-width: 120px;">
       <div style="font-weight: bold; margin-bottom: 4px;">Start</div>
-      <div style="font-size: 12px; color: #666;">Course: ${courseName}</div>
+      ${descriptionHtml(descriptionText)}
+      <div style="font-size: 12px; color: #666;">Course: ${escapeHtml(courseName)}</div>
     </div>
   `, {
     closeButton: true,
@@ -299,14 +347,15 @@ export function createControlMarker(
   const coursesList = uniqueControl.courses
     .map(c => `
       <div style="margin: 4px 0;">
-        <span style="font-size: 12px;">${c.courseName} - Control ${c.controlNumber}</span>
+        <span style="font-size: 12px;">${escapeHtml(c.courseName)} - Control ${c.controlNumber}</span>
       </div>
     `)
     .join('')
 
   const popupContent = `
     <div style="font-family: Arial, sans-serif; min-width: 180px;">
-      <div style="font-weight: bold; margin-bottom: 8px;">Control ${uniqueControl.code}</div>
+      <div style="font-weight: bold; margin-bottom: 8px;">Control ${escapeHtml(uniqueControl.code)}</div>
+      ${descriptionHtml(describeColumns(uniqueControl.description))}
       <div style="font-size: 11px; color: #666; margin-bottom: 6px;">Courses:</div>
       ${coursesList}
     </div>
@@ -329,7 +378,8 @@ export function createFinishMarker(
   position: Position,
   courseName: string,
   transform: CoordinateTransform = pos => [pos.lat, pos.lng],
-  zoom: number = 15
+  zoom: number = 15,
+  descriptionText?: string
 ): L.LayerGroup {
   const coords = transform(position)
   const layerGroup = L.layerGroup()
@@ -358,7 +408,8 @@ export function createFinishMarker(
   outerCircle.bindPopup(`
     <div style="font-family: Arial, sans-serif; min-width: 120px;">
       <div style="font-weight: bold; margin-bottom: 4px;">Finish</div>
-      <div style="font-size: 12px; color: #666;">Course: ${courseName}</div>
+      ${descriptionHtml(descriptionText)}
+      <div style="font-size: 12px; color: #666;">Course: ${escapeHtml(courseName)}</div>
     </div>
   `, {
     closeButton: true,
@@ -532,11 +583,11 @@ export function createCourseLayer(
 
   // Add start marker
   const firstControl = course.controls.length > 0 ? course.controls[0].position : null
-  const startMarker = createStartMarker(course.start, firstControl, course.name, transform, zoom)
+  const startMarker = createStartMarker(course.start, firstControl, course.name, transform, zoom, describeStart(course) || undefined)
   startMarker.addTo(layerGroup)
 
   // Add finish marker
-  const finishMarker = createFinishMarker(course.finish, course.name, transform, zoom)
+  const finishMarker = createFinishMarker(course.finish, course.name, transform, zoom, describeFinish(course) || undefined)
   finishMarker.addTo(layerGroup)
 
   return layerGroup
@@ -769,7 +820,8 @@ export function createUniqueStartsFinishesLayer(
       null, // null = point north
       uniqueStart.courseNames.join(', '),
       transform,
-      zoom
+      zoom,
+      uniqueStart.descriptionText
     )
     startMarker.addTo(layerGroup)
   })
@@ -781,7 +833,8 @@ export function createUniqueStartsFinishesLayer(
       uniqueFinish.position,
       uniqueFinish.courseNames.join(', '),
       transform,
-      zoom
+      zoom,
+      uniqueFinish.descriptionText
     )
     finishMarker.addTo(layerGroup)
   })
@@ -835,14 +888,15 @@ export function createNumberedControlsLayer(
     const coursesList = coursesAtThisControl
       .map(c => `
         <div style="margin: 4px 0;">
-          <span style="font-size: 12px;">${c.courseName} - Control ${c.controlNumber}</span>
+          <span style="font-size: 12px;">${escapeHtml(c.courseName)} - Control ${c.controlNumber}</span>
         </div>
       `)
       .join('')
 
     const popupContent = `
       <div style="font-family: Arial, sans-serif; min-width: 180px;">
-        <div style="font-weight: bold; margin-bottom: 8px;">Control ${control.code}</div>
+        <div style="font-weight: bold; margin-bottom: 8px;">${control.number}. Control ${escapeHtml(control.code)}</div>
+        ${descriptionHtml(describeColumns(control.controlDescription))}
         <div style="font-size: 11px; color: #666; margin-bottom: 6px;">Courses:</div>
         ${coursesList}
       </div>
