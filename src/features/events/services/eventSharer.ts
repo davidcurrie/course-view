@@ -19,7 +19,8 @@ interface ShareableEventPackage {
 }
 
 /**
- * Course details that IOF XML cannot carry (control descriptions, climb, map issue point).
+ * Course details that IOF XML cannot carry (control descriptions, climb, map issue point,
+ * number positions, leg bends).
  * Aligned with the manifest's `courses` array; `controls` is aligned with each course's controls.
  */
 export interface SharedCourseDetails {
@@ -31,6 +32,8 @@ export interface SharedCourseDetails {
   controls: (ControlDescription | null)[]
   /** Aligned with `controls`: where each control number is drawn, when set */
   numberPositions?: (Position | null)[]
+  /** Bend points in each leg (one more entry than `controls`), when any leg is bent */
+  legBends?: Position[][]
 }
 
 export interface EventManifest {
@@ -64,6 +67,7 @@ function hasCourseDetails(course: Course): boolean {
     !!course.startDescription ||
     !!course.finishDescription ||
     !!course.mapIssue ||
+    !!course.legBends ||
     course.controls.some(c => !!c.controlDescription || !!c.numberPosition)
   )
 }
@@ -84,6 +88,7 @@ export function buildSharedCourseDetails(courses: Course[]): SharedCourseDetails
     ...(course.controls.some(c => c.numberPosition)
       ? { numberPositions: course.controls.map(c => c.numberPosition ?? null) }
       : {}),
+    ...(course.legBends ? { legBends: course.legBends } : {}),
   }))
 }
 
@@ -104,12 +109,19 @@ export function applySharedCourseDetails(
       Array.isArray(detail.numberPositions) && detail.numberPositions.length === course.controls.length
         ? detail.numberPositions
         : undefined
+    const legBends =
+      Array.isArray(detail.legBends) &&
+      detail.legBends.length === course.controls.length + 1 &&
+      detail.legBends.every(Array.isArray)
+        ? detail.legBends
+        : undefined
     return {
       ...course,
       ...(detail.climb !== undefined ? { climb: detail.climb } : {}),
       ...(detail.startDescription ? { startDescription: detail.startDescription } : {}),
       ...(detail.finishDescription ? { finishDescription: detail.finishDescription } : {}),
       ...(detail.mapIssue ? { mapIssue: detail.mapIssue } : {}),
+      ...(legBends ? { legBends } : {}),
       controls: sameControls
         ? course.controls.map((control, i) => ({
             ...control,

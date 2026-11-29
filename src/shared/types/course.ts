@@ -16,6 +16,11 @@ export interface Course {
   finishDescription?: ControlDescription
   /** Map issue point before the start, when the course has one */
   mapIssue?: MapIssuePoint
+  /**
+   * Bend points in each leg, in course order (leg 0 is start → first control, the last
+   * is last control → finish), when known (e.g. from Purple Pen). Empty for a straight leg.
+   */
+  legBends?: Position[][]
 }
 
 export interface Control {

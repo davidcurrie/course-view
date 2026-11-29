@@ -2,6 +2,7 @@ import L from 'leaflet'
 import { ControlDescription, Course, Position } from '../../../shared/types'
 import { describeColumns, describeRow } from '../../../shared/utils/controlDescriptions'
 import { calculateDistance as distanceMetres } from '../../../shared/utils/coordinate'
+import { courseLegs } from '../../../shared/utils/courseLegs'
 
 type CoordinateTransform = (pos: Position) => [number, number]
 
@@ -212,6 +213,14 @@ function calculateBearing(from: Position, to: Position): number {
 
   const bearing = Math.atan2(y, x) * 180 / Math.PI
   return (bearing + 360) % 360 // Normalize to 0-360
+}
+
+/**
+ * The point the start triangle points at: the first bend of the first leg, or else the
+ * first control (null when the course has no controls, so it points north)
+ */
+export function startAimPoint(course: Course): Position | null {
+  return course.legBends?.[0]?.[0] ?? course.controls[0]?.position ?? null
 }
 
 /**
@@ -467,18 +476,6 @@ function getCircleEdgePoint(
 }
 
 /**
- * Calculate point at edge of finish circle
- */
-function getFinishEdgePoint(
-  lastControl: Position,
-  finish: Position,
-  transform: CoordinateTransform
-): [number, number] {
-  // Finish outer circle has 45m radius (6mm at 1:15,000)
-  return getCircleEdgePoint(lastControl, finish, 45, transform)
-}
-
-/**
  * Create polyline segments connecting course controls
  * Each segment stops at control circle edges, creating gaps at controls
  * Returns an array of polylines
@@ -499,65 +496,25 @@ export function createCoursePolylines(
     lineCap: 'round' as const,
   }
 
-  if (course.controls.length === 0) {
-    // No controls, just start to finish
-    const startVertex = getStartTriangleVertex(course.start, null, transform)
-    const positions = [
-      startVertex,
-      transform(course.finish)
-    ]
-    polylines.push(L.polyline(positions, polylineOptions))
-    return polylines
-  }
+  // Each leg runs from the start vertex or a control circle's edge, through any bends,
+  // to the next control circle's or the finish circle's edge
+  const legs = courseLegs(course)
+  const startAim = startAimPoint(course)
+  legs.forEach((leg, i) => {
+    const isFirst = i === 0
+    const isLast = i === legs.length - 1
+    const firstTowards = leg.bends[0] ?? leg.to
+    const lastFrom = leg.bends[leg.bends.length - 1] ?? leg.from
 
-  // Segment 1: Start vertex to first control edge
-  const startVertex = getStartTriangleVertex(course.start, course.controls[0].position, transform)
-  const firstControlEntry = getCircleEdgePoint(
-    course.start,
-    course.controls[0].position,
-    controlRadius,
-    transform
-  )
-  polylines.push(L.polyline([
-    startVertex,
-    firstControlEntry
-  ], polylineOptions))
+    const exit = isFirst
+      ? getStartTriangleVertex(course.start, startAim, transform)
+      : getCircleEdgePoint(firstTowards, leg.from, controlRadius, transform)
+    const entry = isLast
+      ? getCircleEdgePoint(lastFrom, leg.to, 45, transform) // finish outer circle
+      : getCircleEdgePoint(lastFrom, leg.to, controlRadius, transform)
 
-  // Segments between controls
-  for (let i = 0; i < course.controls.length - 1; i++) {
-    const currentControl = course.controls[i]
-    const nextControl = course.controls[i + 1]
-
-    // Exit edge of current control (toward next control)
-    const exitEdge = getCircleEdgePoint(
-      nextControl.position,
-      currentControl.position,
-      controlRadius,
-      transform
-    )
-
-    // Entry edge of next control (from current control)
-    const entryEdge = getCircleEdgePoint(
-      currentControl.position,
-      nextControl.position,
-      controlRadius,
-      transform
-    )
-
-    polylines.push(L.polyline([exitEdge, entryEdge], polylineOptions))
-  }
-
-  // Last segment: Last control to finish
-  const lastControl = course.controls[course.controls.length - 1]
-  const lastControlExit = getCircleEdgePoint(
-    course.finish,
-    lastControl.position,
-    controlRadius,
-    transform
-  )
-  const finishEntry = getFinishEdgePoint(lastControl.position, course.finish, transform)
-
-  polylines.push(L.polyline([lastControlExit, finishEntry], polylineOptions))
+    polylines.push(L.polyline([exit, ...leg.bends.map(transform), entry], polylineOptions))
+  })
 
   return polylines
 }
@@ -581,9 +538,8 @@ export function createCourseLayer(
     polylines.forEach(polyline => polyline.addTo(layerGroup))
   }
 
-  // Add start marker
-  const firstControl = course.controls.length > 0 ? course.controls[0].position : null
-  const startMarker = createStartMarker(course.start, firstControl, course.name, transform, zoom, describeStart(course) || undefined)
+  // Add start marker, pointing along the first leg
+  const startMarker = createStartMarker(course.start, startAimPoint(course), course.name, transform, zoom, describeStart(course) || undefined)
   startMarker.addTo(layerGroup)
 
   // Add finish marker
@@ -909,17 +865,22 @@ export function createNumberedControlsLayer(
     circle.bindPopup(popupContent, { closeButton: true, minWidth: 180 })
     circle.addTo(layerGroup)
 
-    // Create control number label with collision avoidance
+    // Create control number label with collision avoidance, keeping clear of the
+    // lines in and out (which head for the nearest bend, if the leg has one)
     const prevControl = index > 0 ? course.controls[index - 1] : null
     const nextControl = index < course.controls.length - 1 ? course.controls[index + 1] : null
+    const legIn = course.legBends?.[index] ?? []
+    const legOut = course.legBends?.[index + 1] ?? []
+    const lineInFrom = legIn.length ? legIn[legIn.length - 1] : prevControl?.position
+    const lineOutTo = legOut.length ? legOut[0] : nextControl?.position
 
     // Use the course setter's placement when known, otherwise place it automatically
     const labelPos = control.numberPosition
       ? transform(control.numberPosition)
       : findNonOverlappingPosition(
           control.position,
-          prevControl?.position || null,
-          nextControl?.position || null,
+          lineInFrom || null,
+          lineOutTo || null,
           transform,
           labelPositions,
           control.number,
