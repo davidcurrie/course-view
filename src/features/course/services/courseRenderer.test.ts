@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { calculateLineWidth, extractUniqueControls, getStartTriangleVertex } from './courseRenderer'
+import {
+  calculateLineWidth,
+  createCoursePolylines,
+  extractUniqueControls,
+  getStartTriangleVertex,
+  startAimPoint,
+} from './courseRenderer'
+import { courseLength } from './courseSummary'
+import L from 'leaflet'
 import { Course, Position } from '../../../shared/types'
 
 describe('courseRenderer', () => {
@@ -121,6 +129,41 @@ describe('courseRenderer', () => {
       // Should be around 52m (90 / sqrt(3))
       expect(distance).toBeGreaterThan(50)
       expect(distance).toBeLessThan(54)
+    })
+  })
+
+  describe('leg bends', () => {
+    const course: Course = {
+      id: 'c',
+      name: 'Bent',
+      start: { lat: 51, lng: -1 },
+      finish: { lat: 51, lng: -0.99 },
+      color: '#000',
+      visible: true,
+      controls: [
+        { id: '31', code: '31', number: 1, position: { lat: 51.005, lng: -1 } },
+        { id: '32', code: '32', number: 2, position: { lat: 51.005, lng: -0.99 } },
+      ],
+      legBends: [[{ lat: 51.002, lng: -1.002 }], [], [{ lat: 51.002, lng: -0.988 }]],
+    }
+
+    it('draws each leg through its bends', () => {
+      const lines = createCoursePolylines(course)
+      expect(lines).toHaveLength(3)
+      const points = lines.map(l => (l.getLatLngs() as L.LatLng[]).map(p => [p.lat, p.lng]))
+      expect(points[0]).toHaveLength(3)
+      expect(points[0][1]).toEqual([51.002, -1.002])
+      expect(points[1]).toHaveLength(2)
+      expect(points[2][1]).toEqual([51.002, -0.988])
+    })
+
+    it('points the start triangle at the first bend', () => {
+      expect(startAimPoint(course)).toEqual({ lat: 51.002, lng: -1.002 })
+      expect(startAimPoint({ ...course, legBends: undefined })).toEqual(course.controls[0].position)
+    })
+
+    it('measures the course along the bends', () => {
+      expect(courseLength(course)).toBeGreaterThan(courseLength({ ...course, legBends: undefined }))
     })
   })
 })

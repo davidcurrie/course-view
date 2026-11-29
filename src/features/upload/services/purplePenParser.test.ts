@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildCoursesFromPurplePen, importPurplePen, parsePurplePen } from './purplePenParser'
+import { buildCoursesFromPurplePen, importPurplePen, legKey, parsePurplePen } from './purplePenParser'
 import { Point } from './georeference'
 import { bngToLatLng } from '../../../shared/utils/projection'
 
@@ -165,6 +165,18 @@ describe('buildCoursesFromPurplePen', () => {
     expect(long.controls[0].numberPosition).toEqual(toLatLng({ x: 11, y: 11 }))
     // No number location: left for automatic placement
     expect(long.controls[1].numberPosition).toBeUndefined()
+  })
+
+  it('takes leg bends from Purple Pen legs, for every course that runs the leg', () => {
+    const event = parsePurplePen(PPEN)
+    expect(event.legBends.get(legKey('4', '3'))).toEqual([{ x: 5, y: 12 }])
+
+    const { courses } = buildCoursesFromPurplePen(event, toLatLng)
+    const long = courses.find(c => c.name === 'Long')!
+    // Legs: start → 044, 044 → 213 (bent), 213 → finish
+    expect(long.legBends).toEqual([[], [toLatLng({ x: 5, y: 12 })], []])
+    // Short doesn't run 044 → 213, so its legs are straight
+    expect(courses.find(c => c.name === 'Short')!.legBends).toBeUndefined()
   })
 
   it('uses control codes as IDs so shared controls are tracked together', () => {

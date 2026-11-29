@@ -52,6 +52,16 @@ describe('shared course details', () => {
     expect(restored).toEqual(course)
   })
 
+  it('round-trips leg bends', () => {
+    const course: Course = {
+      ...baseCourse('Yellow'),
+      legBends: [[], [{ lat: 50.9325, lng: -1.744 }], []],
+    }
+    const details = JSON.parse(JSON.stringify(buildSharedCourseDetails([course])))
+    const [restored] = applySharedCourseDetails([baseCourse('Yellow')], details)
+    expect(restored).toEqual(course)
+  })
+
   it('leaves courses unchanged when details do not line up', () => {
     const details = buildSharedCourseDetails([
       { ...baseCourse('Orange'), climb: 10 },

@@ -46,6 +46,16 @@ export interface PurplePenEvent {
   title?: string
   controls: Map<string, PurplePenControl>
   courses: PurplePenCourse[]
+  /**
+   * Bend points (map millimetres) for legs the course setter bent, keyed by
+   * `legKey(startControlId, endControlId)`. Shared by every course that runs the leg.
+   */
+  legBends: Map<string, Point[]>
+}
+
+/** Key for a leg between two Purple Pen control IDs */
+export function legKey(startControlId: string, endControlId: string): string {
+  return `${startControlId}>${endControlId}`
 }
 
 const COLUMNS: DescriptionColumn[] = ['C', 'D', 'E', 'F', 'G', 'H']
@@ -57,6 +67,8 @@ const ARRAY_ELEMENTS = new Set([
   'course-scribe-event.course',
   'course-scribe-event.course-control',
   'course-scribe-event.course-control.next',
+  'course-scribe-event.leg',
+  'course-scribe-event.leg.bends.location',
 ])
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -181,10 +193,23 @@ export function parsePurplePen(content: string): PurplePenEvent {
 
   courses.sort((a, b) => a.order - b.order)
 
+  const legBends = new Map<string, Point[]>()
+  const legNodes: any[] = root.leg ?? []
+  legNodes.forEach((node: any) => {
+    const start = attr(node, 'start-control')
+    const end = attr(node, 'end-control')
+    if (!start || !end) return
+    const bends: Point[] = (node.bends?.location ?? [])
+      .map((loc: any) => ({ x: Number(attr(loc, 'x')), y: Number(attr(loc, 'y')) }))
+      .filter((p: Point) => Number.isFinite(p.x) && Number.isFinite(p.y))
+    if (bends.length > 0) legBends.set(legKey(start, end), bends)
+  })
+
   return {
     title: text(root.event?.title) || undefined,
     controls,
     courses,
+    legBends,
   }
 }
 
@@ -214,6 +239,14 @@ export function buildCoursesFromPurplePen(
     let finishDescription: ControlDescription | undefined
     let mapIssue: Course['mapIssue']
     const controls: Control[] = []
+    // Bends for each leg, collected as we reach the end of the leg
+    const legBends: Position[][] = []
+    let legStartId: string | undefined
+    const endLeg = (endId: string) => {
+      if (legStartId === undefined) return
+      const bends = event.legBends?.get(legKey(legStartId, endId)) ?? []
+      legBends.push(bends.map(toLatLng))
+    }
 
     ppenCourse.controlIds.forEach((controlId, legIndex) => {
       const control = event.controls.get(controlId)
@@ -228,15 +261,21 @@ export function buildCoursesFromPurplePen(
         case 'start':
           start = position
           startDescription = description
+          legStartId = controlId
+          legBends.length = 0
           break
         case 'finish':
+          endLeg(controlId)
           finish = position
           finishDescription = description
+          legStartId = undefined
           break
         case 'map-issue':
           mapIssue = { position, description }
           break
         default: {
+          endLeg(controlId)
+          legStartId = controlId
           const code = control.code ?? controlId
           const offset = ppenCourse.numberOffsets?.[legIndex]
           controls.push({
@@ -278,6 +317,10 @@ export function buildCoursesFromPurplePen(
       ...(startDescription ? { startDescription } : {}),
       ...(finishDescription ? { finishDescription } : {}),
       ...(mapIssue ? { mapIssue } : {}),
+      // Only when the legs line up with the controls and at least one is bent
+      ...(legBends.length === controls.length + 1 && legBends.some(b => b.length > 0)
+        ? { legBends }
+        : {}),
     })
   })
 
