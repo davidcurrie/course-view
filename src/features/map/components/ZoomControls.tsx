@@ -4,6 +4,7 @@ import IconButton from '@mui/material/IconButton'
 import AddIcon from '@mui/icons-material/Add'
 import RemoveIcon from '@mui/icons-material/Remove'
 import L from 'leaflet'
+import { mapButtonSx } from './mapButtonStyles'
 
 interface ZoomControlsProps {
   map: L.Map | null
@@ -54,22 +55,7 @@ export function ZoomControls({ map }: ZoomControlsProps) {
         onClick={handleZoomIn}
         disabled={!canZoomIn}
         aria-label="Zoom in"
-        sx={{
-          width: 44,
-          height: 44,
-          bgcolor: 'background.paper',
-          boxShadow: 3,
-          '&:hover': {
-            bgcolor: 'grey.100',
-          },
-          '&:active': {
-            bgcolor: 'grey.200',
-          },
-          '&.Mui-disabled': {
-            bgcolor: 'background.paper',
-            opacity: 0.5,
-          },
-        }}
+        sx={mapButtonSx}
       >
         <AddIcon />
       </IconButton>
@@ -77,22 +63,7 @@ export function ZoomControls({ map }: ZoomControlsProps) {
         onClick={handleZoomOut}
         disabled={!canZoomOut}
         aria-label="Zoom out"
-        sx={{
-          width: 44,
-          height: 44,
-          bgcolor: 'background.paper',
-          boxShadow: 3,
-          '&:hover': {
-            bgcolor: 'grey.100',
-          },
-          '&:active': {
-            bgcolor: 'grey.200',
-          },
-          '&.Mui-disabled': {
-            bgcolor: 'background.paper',
-            opacity: 0.5,
-          },
-        }}
+        sx={mapButtonSx}
       >
         <RemoveIcon />
       </IconButton>
