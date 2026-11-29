@@ -205,16 +205,24 @@ export function MapPage() {
           onChange={handleTabChange}
           variant="scrollable"
           scrollButtons="auto"
+          textColor="inherit"
+          TabIndicatorProps={{ sx: { bgcolor: 'white', height: 4 } }}
           sx={{
             bgcolor: 'primary.dark',
+            color: 'white',
             minHeight: 48,
             '& .MuiTab-root': {
-              color: 'rgba(255, 255, 255, 0.7)',
+              color: 'rgba(255, 255, 255, 0.65)',
               minHeight: 48,
+              opacity: 1,
             },
-            '& .Mui-selected': {
+            // Selected tab: full white, bold, on a lighter band so the current course is obvious
+            '& .MuiTab-root.Mui-selected': {
               color: 'white',
+              fontWeight: 700,
+              bgcolor: 'rgba(255, 255, 255, 0.18)',
             },
+            '& .MuiTabs-scrollButtons': { color: 'white' },
           }}
         >
           <Tab label="All Controls" value="all" />
