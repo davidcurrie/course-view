@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import Box from '@mui/material/Box'
 import Drawer from '@mui/material/Drawer'
 import IconButton from '@mui/material/IconButton'
@@ -11,8 +12,14 @@ import CloseIcon from '@mui/icons-material/Close'
 import CheckIcon from '@mui/icons-material/Check'
 import { Course } from '../../../shared/types'
 import { calculateDistance } from '../../../shared/utils/coordinate'
-import { describeColumns, describeRow, hasDescription } from '../../../shared/utils/controlDescriptions'
-import { describeFinish, describeStart } from '../services/courseRenderer'
+import { describeColumns, describeRow } from '../../../shared/utils/controlDescriptions'
+import {
+  describeFinish,
+  describeStart,
+  extractUniqueFinishes,
+  extractUniqueStarts,
+} from '../services/courseRenderer'
+import { controlsInCodeOrder, courseLength } from '../services/courseSummary'
 import { useVisitTrackingStore } from '../../../store/visitTrackingStore'
 
 interface DescriptionSheetProps {
@@ -21,125 +28,204 @@ interface DescriptionSheetProps {
   onClose: () => void
 }
 
-/** Whether a course has any control descriptions to show */
-export function courseHasDescriptions(course: Course): boolean {
-  return (
-    hasDescription(course.startDescription) ||
-    hasDescription(course.finishDescription) ||
-    course.controls.some(c => hasDescription(c.controlDescription))
-  )
-}
-
-/** Straight-line course length in metres (start → controls → finish) */
-export function courseLength(course: Course): number {
-  const points = [course.start, ...course.controls.map(c => c.position), course.finish]
-  let total = 0
-  for (let i = 1; i < points.length; i++) total += calculateDistance(points[i - 1], points[i])
-  return total
+interface AllControlsSheetProps {
+  courses: Course[]
+  open: boolean
+  onClose: () => void
 }
 
 const START_SYMBOL = '▷' // ▷
 const FINISH_SYMBOL = '◎' // ◎
+
+interface SheetFrameProps {
+  open: boolean
+  onClose: () => void
+  title: string
+  subtitle: string
+  children: ReactNode
+}
+
+function SheetFrame({ open, onClose, title, subtitle, children }: SheetFrameProps) {
+  return (
+    <Drawer
+      anchor="bottom"
+      open={open}
+      onClose={onClose}
+      PaperProps={{ sx: { maxHeight: '75vh', borderTopLeftRadius: 12, borderTopRightRadius: 12 } }}
+    >
+      <Box sx={{ maxWidth: 600, width: '100%', mx: 'auto' }} data-testid="description-sheet">
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            px: 2,
+            pt: 1.5,
+            pb: 1,
+            position: 'sticky',
+            top: 0,
+            bgcolor: 'background.paper',
+            zIndex: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}
+        >
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="h6" component="h2" fontWeight="bold">
+              {title}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {subtitle}
+            </Typography>
+          </Box>
+          <IconButton onClick={onClose} aria-label="Close descriptions">
+            <CloseIcon />
+          </IconButton>
+        </Box>
+        {children}
+      </Box>
+    </Drawer>
+  )
+}
+
+function VisitedTick() {
+  return <CheckIcon fontSize="small" sx={{ color: '#22c55e' }} aria-label="Visited" />
+}
 
 export function DescriptionSheet({ course, open, onClose }: DescriptionSheetProps) {
   const isControlVisited = useVisitTrackingStore(state => state.isControlVisited)
   // Subscribe so ticks update as controls are visited
   useVisitTrackingStore(state => state.visitedControls)
 
-  const lengthKm = course ? (courseLength(course) / 1000).toFixed(1) : ''
+  if (!course) return null
+  const lengthKm = (courseLength(course) / 1000).toFixed(1)
 
   return (
-    <Drawer
-      anchor="bottom"
-      open={open && !!course}
+    <SheetFrame
+      open={open}
       onClose={onClose}
-      PaperProps={{ sx: { maxHeight: '75vh', borderTopLeftRadius: 12, borderTopRightRadius: 12 } }}
+      title={course.name}
+      subtitle={
+        `${course.controls.length} controls · ${lengthKm} km` +
+        (course.climb !== undefined ? ` · ${course.climb} m climb` : '')
+      }
     >
-      {course && (
-        <Box sx={{ maxWidth: 600, width: '100%', mx: 'auto' }} data-testid="description-sheet">
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              px: 2,
-              pt: 1.5,
-              pb: 1,
-              position: 'sticky',
-              top: 0,
-              bgcolor: 'background.paper',
-              zIndex: 1,
-              borderBottom: 1,
-              borderColor: 'divider',
-            }}
-          >
-            <Box sx={{ flex: 1 }}>
-              <Typography variant="h6" component="h2" fontWeight="bold">
-                {course.name}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {course.controls.length} controls · {lengthKm} km
-                {course.climb !== undefined ? ` · ${course.climb} m climb` : ''}
-              </Typography>
-            </Box>
-            <IconButton onClick={onClose} aria-label="Close descriptions">
-              <CloseIcon />
-            </IconButton>
-          </Box>
+      <Table size="small" aria-label={`${course.name} control descriptions`}>
+        <TableHead>
+          <TableRow>
+            <TableCell sx={{ width: 40, fontWeight: 'bold' }}>#</TableCell>
+            <TableCell sx={{ width: 56, fontWeight: 'bold' }}>Code</TableCell>
+            <TableCell sx={{ fontWeight: 'bold' }}>Description</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {course.mapIssue && (
+            <TableRow>
+              <TableCell colSpan={3} sx={{ fontStyle: 'italic' }}>
+                {describeRow(
+                  course.mapIssue.description?.row,
+                  calculateDistance(course.mapIssue.position, course.start)
+                ) || 'Map issue point'}
+              </TableCell>
+            </TableRow>
+          )}
+          <TableRow>
+            <TableCell sx={{ color: '#9333ea', fontSize: 18 }} aria-label="Start">
+              {START_SYMBOL}
+            </TableCell>
+            <TableCell />
+            <TableCell>{describeStart(course) || 'Start'}</TableCell>
+          </TableRow>
+          {course.controls.map(control => {
+            const visited = isControlVisited(control.id)
+            return (
+              <TableRow key={`${control.number}-${control.id}`}>
+                <TableCell sx={{ fontWeight: 'bold' }}>{control.number}</TableCell>
+                <TableCell>{control.code}</TableCell>
+                <TableCell>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ flex: 1 }}>{describeColumns(control.controlDescription)}</Box>
+                    {visited && <VisitedTick />}
+                  </Box>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+          <TableRow>
+            <TableCell sx={{ color: '#9333ea', fontSize: 18 }} aria-label="Finish">
+              {FINISH_SYMBOL}
+            </TableCell>
+            <TableCell />
+            <TableCell>{describeFinish(course) || 'Finish'}</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </SheetFrame>
+  )
+}
 
-          <Table size="small" aria-label={`${course.name} control descriptions`}>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ width: 40, fontWeight: 'bold' }}>#</TableCell>
-                <TableCell sx={{ width: 56, fontWeight: 'bold' }}>Code</TableCell>
-                <TableCell sx={{ fontWeight: 'bold' }}>Description</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {course.mapIssue && (
-                <TableRow>
-                  <TableCell colSpan={3} sx={{ fontStyle: 'italic' }}>
-                    {describeRow(
-                      course.mapIssue.description?.row,
-                      calculateDistance(course.mapIssue.position, course.start)
-                    ) || 'Map issue point'}
-                  </TableCell>
-                </TableRow>
-              )}
-              <TableRow>
-                <TableCell sx={{ color: '#9333ea', fontSize: 18 }} aria-label="Start">
-                  {START_SYMBOL}
+/** Descriptions for every control in the event, in control code order */
+export function AllControlsSheet({ courses, open, onClose }: AllControlsSheetProps) {
+  const isControlVisited = useVisitTrackingStore(state => state.isControlVisited)
+  useVisitTrackingStore(state => state.visitedControls)
+
+  const controls = controlsInCodeOrder(courses)
+  const starts = extractUniqueStarts(courses)
+  const finishes = extractUniqueFinishes(courses)
+  const several = (n: number) => n > 1
+
+  return (
+    <SheetFrame
+      open={open}
+      onClose={onClose}
+      title="All Controls"
+      subtitle={`${controls.length} controls · ${courses.length} courses`}
+    >
+      <Table size="small" aria-label="All control descriptions">
+        <TableHead>
+          <TableRow>
+            <TableCell sx={{ width: 56, fontWeight: 'bold' }}>Code</TableCell>
+            <TableCell sx={{ fontWeight: 'bold' }}>Description</TableCell>
+            <TableCell sx={{ fontWeight: 'bold' }}>Courses</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {starts.map((start, i) => (
+            <TableRow key={`start-${i}`}>
+              <TableCell sx={{ color: '#9333ea', fontSize: 18 }} aria-label="Start">
+                {START_SYMBOL}
+              </TableCell>
+              <TableCell>{start.descriptionText || 'Start'}</TableCell>
+              <TableCell>{several(starts.length) ? start.courseNames.join(', ') : ''}</TableCell>
+            </TableRow>
+          ))}
+          {controls.map(control => {
+            const visited = control.controlIds.some(id => isControlVisited(id))
+            return (
+              <TableRow key={`${control.code}-${control.position.lat}-${control.position.lng}`}>
+                <TableCell sx={{ fontWeight: 'bold' }}>{control.code}</TableCell>
+                <TableCell>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ flex: 1 }}>{describeColumns(control.description)}</Box>
+                    {visited && <VisitedTick />}
+                  </Box>
                 </TableCell>
-                <TableCell />
-                <TableCell>{describeStart(course) || 'Start'}</TableCell>
-              </TableRow>
-              {course.controls.map(control => {
-                const visited = isControlVisited(control.id)
-                return (
-                  <TableRow key={`${control.number}-${control.id}`}>
-                    <TableCell sx={{ fontWeight: 'bold' }}>{control.number}</TableCell>
-                    <TableCell>{control.code}</TableCell>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Box sx={{ flex: 1 }}>{describeColumns(control.controlDescription)}</Box>
-                        {visited && (
-                          <CheckIcon fontSize="small" sx={{ color: '#22c55e' }} aria-label="Visited" />
-                        )}
-                      </Box>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-              <TableRow>
-                <TableCell sx={{ color: '#9333ea', fontSize: 18 }} aria-label="Finish">
-                  {FINISH_SYMBOL}
+                <TableCell sx={{ color: 'text.secondary' }}>
+                  {control.courses.map(c => `${c.courseName} ${c.controlNumber}`).join(', ')}
                 </TableCell>
-                <TableCell />
-                <TableCell>{describeFinish(course) || 'Finish'}</TableCell>
               </TableRow>
-            </TableBody>
-          </Table>
-        </Box>
-      )}
-    </Drawer>
+            )
+          })}
+          {finishes.map((finish, i) => (
+            <TableRow key={`finish-${i}`}>
+              <TableCell sx={{ color: '#9333ea', fontSize: 18 }} aria-label="Finish">
+                {FINISH_SYMBOL}
+              </TableCell>
+              <TableCell>{finish.descriptionText || 'Finish'}</TableCell>
+              <TableCell>{several(finishes.length) ? finish.courseNames.join(', ') : ''}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </SheetFrame>
   )
 }

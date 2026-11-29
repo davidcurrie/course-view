@@ -22,7 +22,8 @@ import { Loading } from '../../../shared/components/Loading'
 import { Button } from '../../../shared/components/Button'
 import { CourseLayer } from '../../course/components/CourseLayer'
 import { ControlsLayer } from '../../course/components/ControlsLayer'
-import { DescriptionSheet, courseHasDescriptions } from '../../course/components/DescriptionSheet'
+import { AllControlsSheet, DescriptionSheet } from '../../course/components/DescriptionSheet'
+import { courseHasDescriptions } from '../../course/services/courseSummary'
 import { useGPSTracking } from '../../gps/hooks/useGPSTracking'
 import { useControlVisitTracking } from '../../gps/hooks/useControlVisitTracking'
 import { GPSMarker } from '../../gps/components/GPSMarker'
@@ -85,7 +86,10 @@ export function MapPage() {
     () => courses.find(c => c.id === selectedTab) ?? null,
     [courses, selectedTab]
   )
-  const showDescriptionsButton = !!selectedCourse && courseHasDescriptions(selectedCourse)
+  const showDescriptionsButton =
+    selectedTab === 'all'
+      ? courses.some(courseHasDescriptions)
+      : !!selectedCourse && courseHasDescriptions(selectedCourse)
 
   useEffect(() => {
     async function loadEvent() {
@@ -288,11 +292,19 @@ export function MapPage() {
         <CourseLayer map={map} courses={coursesForStartFinish} useProjectedCoords={useProjectedCoords} showPolylines={selectedTab !== 'all'} />
         <GPSMarker map={map} position={position} />
       </Box>
-      <DescriptionSheet
-        course={selectedCourse}
-        open={descriptionsOpen}
-        onClose={() => setDescriptionsOpen(false)}
-      />
+      {selectedTab === 'all' ? (
+        <AllControlsSheet
+          courses={courses}
+          open={descriptionsOpen}
+          onClose={() => setDescriptionsOpen(false)}
+        />
+      ) : (
+        <DescriptionSheet
+          course={selectedCourse}
+          open={descriptionsOpen}
+          onClose={() => setDescriptionsOpen(false)}
+        />
+      )}
     </Box>
   )
 }
