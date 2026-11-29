@@ -71,7 +71,7 @@ interface IOFv2CourseData {
 /**
  * Generate a distinct color for a course
  */
-function generateCourseColor(index: number): string {
+export function generateCourseColor(index: number): string {
   const colors = [
     '#FF6B35', // Orange
     '#004E89', // Blue

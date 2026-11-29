@@ -56,6 +56,8 @@ export function FileUploader({
       if (files && files.length > 0) {
         onFileSelect(files[0])
       }
+      // Allow the same file to be chosen again after it was removed
+      e.target.value = ''
     },
     [onFileSelect]
   )

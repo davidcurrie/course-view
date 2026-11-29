@@ -78,3 +78,19 @@ export function bngToLatLng(x: number, y: number): Position {
   const [lng, lat] = proj4(BRITISH_NATIONAL_GRID, 'EPSG:4326', [x, y])
   return { lat, lng }
 }
+
+/**
+ * Convert WGS84 lat/lng to UTM coordinates in a specific (northern hemisphere) zone.
+ */
+export function latLngToUTMZone(position: Position, zone: number): { x: number; y: number } {
+  const [x, y] = proj4('EPSG:4326', getUTMEPSG(zone), [position.lng, position.lat])
+  return { x, y }
+}
+
+/**
+ * Convert UTM coordinates in a specific (northern hemisphere) zone to WGS84 lat/lng.
+ */
+export function utmToLatLng(x: number, y: number, zone: number): Position {
+  const [lng, lat] = proj4(getUTMEPSG(zone), 'EPSG:4326', [x, y])
+  return { lat, lng }
+}
