@@ -38,6 +38,20 @@ describe('shared course details', () => {
     expect(restored).toEqual(course)
   })
 
+  it('round-trips control number positions', () => {
+    const course: Course = {
+      ...baseCourse('Yellow'),
+      controls: [
+        baseCourse('Yellow').controls[0],
+        { ...baseCourse('Yellow').controls[1], numberPosition: { lat: 50.9335, lng: -1.7435 } },
+      ],
+    }
+    const details = JSON.parse(JSON.stringify(buildSharedCourseDetails([course])))
+    expect(details[0].numberPositions).toEqual([null, { lat: 50.9335, lng: -1.7435 }])
+    const [restored] = applySharedCourseDetails([baseCourse('Yellow')], details)
+    expect(restored).toEqual(course)
+  })
+
   it('leaves courses unchanged when details do not line up', () => {
     const details = buildSharedCourseDetails([
       { ...baseCourse('Orange'), climb: 10 },

@@ -29,6 +29,8 @@ export interface SharedCourseDetails {
   finishDescription?: ControlDescription
   mapIssue?: Course['mapIssue']
   controls: (ControlDescription | null)[]
+  /** Aligned with `controls`: where each control number is drawn, when set */
+  numberPositions?: (Position | null)[]
 }
 
 export interface EventManifest {
@@ -62,7 +64,7 @@ function hasCourseDetails(course: Course): boolean {
     !!course.startDescription ||
     !!course.finishDescription ||
     !!course.mapIssue ||
-    course.controls.some(c => !!c.controlDescription)
+    course.controls.some(c => !!c.controlDescription || !!c.numberPosition)
   )
 }
 
@@ -79,6 +81,9 @@ export function buildSharedCourseDetails(courses: Course[]): SharedCourseDetails
     ...(course.finishDescription ? { finishDescription: course.finishDescription } : {}),
     ...(course.mapIssue ? { mapIssue: course.mapIssue } : {}),
     controls: course.controls.map(c => c.controlDescription ?? null),
+    ...(course.controls.some(c => c.numberPosition)
+      ? { numberPositions: course.controls.map(c => c.numberPosition ?? null) }
+      : {}),
   }))
 }
 
@@ -95,6 +100,10 @@ export function applySharedCourseDetails(
     const detail = details[index]
     if (!detail || detail.name !== course.name) return course
     const sameControls = Array.isArray(detail.controls) && detail.controls.length === course.controls.length
+    const numberPositions =
+      Array.isArray(detail.numberPositions) && detail.numberPositions.length === course.controls.length
+        ? detail.numberPositions
+        : undefined
     return {
       ...course,
       ...(detail.climb !== undefined ? { climb: detail.climb } : {}),
@@ -102,9 +111,11 @@ export function applySharedCourseDetails(
       ...(detail.finishDescription ? { finishDescription: detail.finishDescription } : {}),
       ...(detail.mapIssue ? { mapIssue: detail.mapIssue } : {}),
       controls: sameControls
-        ? course.controls.map((control, i) =>
-            detail.controls[i] ? { ...control, controlDescription: detail.controls[i]! } : control
-          )
+        ? course.controls.map((control, i) => ({
+            ...control,
+            ...(detail.controls[i] ? { controlDescription: detail.controls[i]! } : {}),
+            ...(numberPositions?.[i] ? { numberPosition: numberPositions[i]! } : {}),
+          }))
         : course.controls,
     }
   })

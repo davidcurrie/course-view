@@ -23,6 +23,8 @@ export interface Control {
   code: string
   position: Position
   number: number
+  /** Where the control number is drawn (its centre), when set by the course setter (e.g. Purple Pen) */
+  numberPosition?: Position
   description?: string
   /** Structured IOF control description, when known (e.g. from Purple Pen) */
   controlDescription?: ControlDescription
