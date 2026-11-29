@@ -35,6 +35,11 @@ export interface PurplePenCourse {
   descriptionKind?: string
   /** Control IDs in course order, following the course-control linked list */
   controlIds: string[]
+  /**
+   * Aligned with `controlIds`: the control number's position relative to the control
+   * (map millimetres), when the course setter placed it by hand.
+   */
+  numberOffsets: (Point | undefined)[]
 }
 
 export interface PurplePenEvent {
@@ -129,7 +134,7 @@ export function parsePurplePen(content: string): PurplePenEvent {
     })
   })
 
-  const courseControls = new Map<string, { control: string; next?: string }>()
+  const courseControls = new Map<string, { control: string; next?: string; numberOffset?: Point }>()
   const courseControlNodes: any[] = root['course-control'] ?? []
   courseControlNodes.forEach((node: any) => {
     const id = attr(node, 'id')
@@ -138,7 +143,11 @@ export function parsePurplePen(content: string): PurplePenEvent {
     const next = (node.next ?? [])
       .map((n: any) => attr(n, 'course-control'))
       .find((n: string | undefined) => n !== undefined)
-    courseControls.set(id, { control, next })
+    const nx = Number(attr(node['number-location'], 'x'))
+    const ny = Number(attr(node['number-location'], 'y'))
+    const numberOffset =
+      node['number-location'] && Number.isFinite(nx) && Number.isFinite(ny) ? { x: nx, y: ny } : undefined
+    courseControls.set(id, { control, next, numberOffset })
   })
 
   const courses: PurplePenCourse[] = []
@@ -146,6 +155,7 @@ export function parsePurplePen(content: string): PurplePenEvent {
   courseNodes.forEach((node: any, index: number) => {
     const id = attr(node, 'id') ?? String(index)
     const controlIds: string[] = []
+    const numberOffsets: (Point | undefined)[] = []
     const seen = new Set<string>()
     let current = attr(node.first, 'course-control')
     while (current !== undefined && !seen.has(current)) {
@@ -153,6 +163,7 @@ export function parsePurplePen(content: string): PurplePenEvent {
       const cc = courseControls.get(current)
       if (!cc) break
       controlIds.push(cc.control)
+      numberOffsets.push(cc.numberOffset)
       current = cc.next
     }
 
@@ -164,6 +175,7 @@ export function parsePurplePen(content: string): PurplePenEvent {
       climb: Number.isFinite(climb) && climb > 0 ? climb : undefined,
       descriptionKind: attr(node.options, 'description-kind'),
       controlIds,
+      numberOffsets,
     })
   })
 
@@ -203,7 +215,7 @@ export function buildCoursesFromPurplePen(
     let mapIssue: Course['mapIssue']
     const controls: Control[] = []
 
-    ppenCourse.controlIds.forEach(controlId => {
+    ppenCourse.controlIds.forEach((controlId, legIndex) => {
       const control = event.controls.get(controlId)
       if (!control) {
         warnings.push(`${ppenCourse.name}: control ${controlId} is missing from the Purple Pen file`)
@@ -226,11 +238,20 @@ export function buildCoursesFromPurplePen(
           break
         default: {
           const code = control.code ?? controlId
+          const offset = ppenCourse.numberOffsets?.[legIndex]
           controls.push({
             id: code,
             code,
             position,
             number: controls.length + 1,
+            ...(offset
+              ? {
+                  numberPosition: toLatLng({
+                    x: control.location.x + offset.x,
+                    y: control.location.y + offset.y,
+                  }),
+                }
+              : {}),
             ...(description ? { controlDescription: description } : {}),
           })
         }

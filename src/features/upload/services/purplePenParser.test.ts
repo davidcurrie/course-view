@@ -155,6 +155,18 @@ describe('buildCoursesFromPurplePen', () => {
     expect(long.controls[1].controlDescription?.columns?.G).toEqual({ ref: '11.8SE' })
   })
 
+  it('places control numbers at the Purple Pen number location, relative to the control', () => {
+    const event = parsePurplePen(PPEN)
+    expect(event.courses[1].numberOffsets).toEqual([undefined, undefined, { x: 1, y: 1 }, undefined, undefined])
+
+    const { courses } = buildCoursesFromPurplePen(event, toLatLng)
+    const long = courses.find(c => c.name === 'Long')!
+    // Control 044 is at (10, 10); its number is offset by (1, 1)
+    expect(long.controls[0].numberPosition).toEqual(toLatLng({ x: 11, y: 11 }))
+    // No number location: left for automatic placement
+    expect(long.controls[1].numberPosition).toBeUndefined()
+  })
+
   it('uses control codes as IDs so shared controls are tracked together', () => {
     const { courses } = buildCoursesFromPurplePen(parsePurplePen(PPEN), toLatLng)
     expect(courses[0].controls[0].id).toBe('213')

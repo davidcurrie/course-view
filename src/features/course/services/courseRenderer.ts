@@ -772,6 +772,11 @@ function createControlNumberLabel(
       font-size: ${fontSize}px;
       white-space: nowrap;
       line-height: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     ">${number}</div>`,
     iconSize: [fontSize * 1.5, fontSize * 1.5],
     iconAnchor: [fontSize * 0.75, fontSize * 0.75] // Center the icon
@@ -908,16 +913,19 @@ export function createNumberedControlsLayer(
     const prevControl = index > 0 ? course.controls[index - 1] : null
     const nextControl = index < course.controls.length - 1 ? course.controls[index + 1] : null
 
-    const labelPos = findNonOverlappingPosition(
-      control.position,
-      prevControl?.position || null,
-      nextControl?.position || null,
-      transform,
-      labelPositions,
-      control.number,
-      course.finish,
-      course.start
-    )
+    // Use the course setter's placement when known, otherwise place it automatically
+    const labelPos = control.numberPosition
+      ? transform(control.numberPosition)
+      : findNonOverlappingPosition(
+          control.position,
+          prevControl?.position || null,
+          nextControl?.position || null,
+          transform,
+          labelPositions,
+          control.number,
+          course.finish,
+          course.start
+        )
 
     labelPositions.push(labelPos)
 
